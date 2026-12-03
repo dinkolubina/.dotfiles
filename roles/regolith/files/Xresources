@@ -5,6 +5,9 @@
 ! Regolith 3.5 still reads ~/.config/regolith3/Xresources.
 ! Apply changes with: regolith-look refresh
 
+! Terminal launched by super+enter
+wm.program.terminal: /usr/bin/ptyxis
+
 ! Move bar position to top
 wm.bar.position: top
 

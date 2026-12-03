@@ -4,6 +4,7 @@
 
 # Regolith 3.5 loads ~/.config/regolith3/i3/config.d/90_custom after its
 # default partials. The Sway session does not read this directory.
+# Startup terminal is ptyxis. super+enter uses the same program via Xresources.
 
 # Start apps upon startup
 
@@ -12,7 +13,7 @@
 exec --no-startup-id i3-msg 'exec 1password' 
 exec --no-startup-id i3-msg 'exec spotify' 
 exec --no-startup-id i3-msg 'exec /usr/bin/firefox'
-exec --no-startup-id i3-msg 'exec gnome-terminal' 
+exec --no-startup-id i3-msg 'exec /usr/bin/ptyxis' 
 exec --no-startup-id i3-msg 'exec code'
 
 # Move workspaces to specific screens

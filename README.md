@@ -56,6 +56,7 @@ Supported Ubuntu releases: 22.04 (jammy), 24.04 (noble), 25.10 (questing), 26.04
 - `regolith-desktop`
 - `regolith-session-flashback` (X11 / i3, the session this config targets)
 - `regolith-look-lascaille` (installed, not selected with `regolith-look set`, so a look you already pinned stays)
+- `ptyxis` (startup terminal, and `wm.program.terminal` so super+enter launches it)
 
 `regolith-session-sway` is not installed. The partial uses `i3-msg` and lives in `i3/config.d`, which the Sway session does not load.
 

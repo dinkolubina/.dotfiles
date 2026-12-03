@@ -22,3 +22,5 @@ regolith_packages:
   - regolith-desktop
   - regolith-session-flashback
   - regolith-look-lascaille
+  # Startup exec and the super+enter keybinding (wm.program.terminal) launch ptyxis.
+  - ptyxis

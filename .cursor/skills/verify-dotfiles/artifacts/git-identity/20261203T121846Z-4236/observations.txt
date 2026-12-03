@@ -1,0 +1,18 @@
+feature=git-identity
+result=pass
+playbook_exit=0
+verify_home=/tmp/dotfiles-verify-20261203T121846Z-4236
+real_home=/home/ubuntu
+tmux=inside
+login_home_unchanged=yes
+apt_logs_unchanged=yes
+verify_home_writes=none
+repo_tracked_diff=clean
+dotfiles_retry=absent
+gitignore_link=predicted
+rendered_full_name=yes
+rendered_git_email=yes
+rendered_git_user=yes
+git_backup=not-exercised reason=no .gitconfig in the verify home
+git_package_install=not-exercised reason=check mode skipped apt
+stderr_nonempty=no

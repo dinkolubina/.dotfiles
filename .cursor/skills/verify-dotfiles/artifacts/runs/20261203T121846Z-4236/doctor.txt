@@ -1,0 +1,10 @@
+doctor ok
+run_id=20261203T121846Z-4236
+ansible=ansible-playbook [core 2.16.3]
+verify_home=/tmp/dotfiles-verify-20261203T121846Z-4236
+real_home=/home/ubuntu
+session=dotfiles-verify-20261203T121846Z-4236
+repo=/agent/repos/.dotfiles
+batcat=absent
+fdfind=absent
+sudo_ws=absent

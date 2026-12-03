@@ -2,7 +2,7 @@
 ! Custom setup #
 !###############
 
-! Linked to ~/.config/regolith3/Xresources
+! Regolith 3.5 still reads ~/.config/regolith3/Xresources.
 ! Apply changes with: regolith-look refresh
 
 ! Move bar position to top

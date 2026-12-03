@@ -1,0 +1,24 @@
+# Regolith 3.5 is the first release with Ubuntu 26.04 (resolute) packages.
+# 3.4 has none. Component v3.5 stays on this release; `main` would float.
+# https://regolith-desktop.com/docs/using-regolith/install/
+# https://regolith-desktop.com/docs/reference/releases/regolith-3.5-release-notes/
+regolith_version: "3.5"
+regolith_archive: https://archive.regolith-desktop.com/ubuntu/stable
+regolith_key_url: https://archive.regolith-desktop.com/regolith.key
+regolith_keyring: /usr/share/keyrings/regolith-archive-keyring.gpg
+regolith_list: /etc/apt/sources.list.d/regolith.list
+# Ubuntu 25.04 (plucky) is end of life and is not a 3.5 target.
+regolith_supported_releases:
+  - jammy
+  - noble
+  - questing
+  - resolute
+regolith_arch_map:
+  x86_64: amd64
+  aarch64: arm64
+# X11 session, matching the i3 partial in this role. The Sway session is a
+# separate package (regolith-session-sway) and does not load i3/config.d.
+regolith_packages:
+  - regolith-desktop
+  - regolith-session-flashback
+  - regolith-look-lascaille

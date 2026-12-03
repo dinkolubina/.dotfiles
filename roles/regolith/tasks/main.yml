@@ -1,0 +1,142 @@
+# Install Regolith 3.5 and link user config. Paths are still ~/.config/regolith3/.
+# This role runs before the apt role so a stale Regolith source (v3.4 has no
+# resolute packages, and do-release-upgrade disables the list) cannot fail
+# later apt commands.
+
+- name: Require a Ubuntu release that Regolith 3.5 publishes
+  assert:
+    that:
+      - ansible_distribution == "Ubuntu"
+      - ansible_distribution_release in regolith_supported_releases
+      - ansible_architecture in regolith_arch_map
+    fail_msg: >-
+      Regolith {{ regolith_version }} publishes packages for Ubuntu
+      {{ regolith_supported_releases | join(', ') }} on amd64 and arm64.
+      This machine is {{ ansible_distribution }}
+      {{ ansible_distribution_release | default('unknown') }}
+      ({{ ansible_architecture | default('unknown') }}).
+
+- name: Record the Regolith apt architecture
+  set_fact:
+    regolith_apt_arch: "{{ regolith_arch_map[ansible_architecture] }}"
+
+- name: Find Regolith apt source files
+  find:
+    paths: /etc/apt/sources.list.d
+    patterns: "*regolith*"
+    file_type: file
+  register: regolith_apt_sources
+
+- name: Check for the Regolith archive key
+  stat:
+    path: "{{ regolith_keyring }}"
+  register: regolith_keyring_stat
+
+# A leftover .sources or .list.disabled from do-release-upgrade, or a v3.4
+# line, makes `apt update` fail on 26.04. Drop those before any apt task.
+- name: Remove unmanaged Regolith apt sources
+  file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ regolith_apt_sources.files }}"
+  when:
+    - not ansible_check_mode
+    - item.path != regolith_list
+  become: yes
+  become_user: root
+  become_method: sudo
+
+# The canonical list is rewritten below. Until the key exists, even the
+# corrected line fails apt, so remove it and let the Ubuntu archives work.
+- name: Remove the Regolith apt list until its signing key is installed
+  file:
+    path: "{{ regolith_list }}"
+    state: absent
+  when:
+    - not ansible_check_mode
+    - not regolith_keyring_stat.stat.exists
+  become: yes
+  become_user: root
+  become_method: sudo
+
+- name: Install gnupg so the Regolith archive key can be dearmored
+  apt:
+    name:
+      - ca-certificates
+      - gnupg
+    state: present
+    update_cache: yes
+  become: yes
+  become_user: root
+  become_method: sudo
+  when:
+    - not ansible_check_mode
+    - not regolith_keyring_stat.stat.exists
+
+- name: Download the Regolith archive key
+  get_url:
+    url: "{{ regolith_key_url }}"
+    dest: /tmp/regolith-archive.key
+    mode: "0644"
+  when:
+    - not ansible_check_mode
+    - not regolith_keyring_stat.stat.exists
+
+- name: Install the Regolith archive keyring
+  command: gpg --batch --dearmor -o {{ regolith_keyring }} /tmp/regolith-archive.key
+  args:
+    creates: "{{ regolith_keyring }}"
+  become: yes
+  become_user: root
+  become_method: sudo
+  when: not ansible_check_mode
+
+- name: Make the Regolith archive keyring readable
+  file:
+    path: "{{ regolith_keyring }}"
+    mode: "0644"
+  become: yes
+  become_user: root
+  become_method: sudo
+  when: not ansible_check_mode
+
+- name: Write the Regolith 3.5 apt source
+  copy:
+    dest: "{{ regolith_list }}"
+    mode: "0644"
+    content: |
+      deb [arch={{ regolith_apt_arch }} signed-by={{ regolith_keyring }}] {{ regolith_archive }} {{ ansible_distribution_release }} v{{ regolith_version }}
+  become: yes
+  become_user: root
+  become_method: sudo
+  when: not ansible_check_mode
+
+- name: Install Regolith {{ regolith_version }}
+  apt:
+    name: "{{ regolith_packages }}"
+    state: present
+    update_cache: yes
+  become: yes
+  become_user: root
+  become_method: sudo
+  when: not ansible_check_mode
+
+# Regolith 3.5 still reads user config from ~/.config/regolith3/.
+# Files in i3/config.d/ load after Regolith's defaults. The Sway session
+# does not read that directory.
+- name: Create Regolith config directories
+  file:
+    path: "{{ dotfiles_user_home }}/.config/regolith3/i3/config.d"
+    state: directory
+
+- name: Link custom Regolith Xresources
+  file:
+    src: "{{ dotfiles_home }}/roles/regolith/files/Xresources"
+    dest: "{{ dotfiles_user_home }}/.config/regolith3/Xresources"
+    state: link
+
+- name: Link custom Regolith i3 partial
+  file:
+    src: "{{ dotfiles_home }}/roles/regolith/files/config"
+    dest: "{{ dotfiles_user_home }}/.config/regolith3/i3/config.d/90_custom"
+    state: link

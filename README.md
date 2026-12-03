@@ -49,10 +49,22 @@ from the command line.
 
 ### Regolith
 
-Regolith itself is installed manually (see the [install guide](https://regolith-desktop.com/docs/using-regolith/install/)). The playbook only links the custom config, which targets Regolith 3:
+The `regolith` role installs [Regolith 3.5](https://regolith-desktop.com/docs/reference/releases/regolith-3.5-release-notes/) from `stable <codename> v3.5` and links the custom config. 3.5 is the first release with Ubuntu 26.04 (resolute) packages; a 3.4 or `testing` line has none and breaks `apt update`. The role also drops leftover `regolith.list.disabled`, `regolith.sources`, and other `*regolith*` source files left behind by `do-release-upgrade`.
 
-- `roles/apt/files/Xresources` → `~/.config/regolith3/Xresources` (apply with `regolith-look refresh`)
-- `roles/apt/files/config` → `~/.config/regolith3/i3/config.d/90_custom` (loaded after Regolith's default partials)
+Supported Ubuntu releases: 22.04 (jammy), 24.04 (noble), 25.10 (questing), 26.04 (resolute), on amd64 and arm64. The apt line matches the [install guide](https://regolith-desktop.com/docs/using-regolith/install/):
+
+- `regolith-desktop`
+- `regolith-session-flashback` (X11 / i3, the session this config targets)
+- `regolith-look-lascaille` (installed, not selected with `regolith-look set`, so a look you already pinned stays)
+
+`regolith-session-sway` is not installed. The partial uses `i3-msg` and lives in `i3/config.d`, which the Sway session does not load.
+
+Config paths are unchanged in 3.5:
+
+- `roles/regolith/files/Xresources` → `~/.config/regolith3/Xresources` (apply with `regolith-look refresh`)
+- `roles/regolith/files/config` → `~/.config/regolith3/i3/config.d/90_custom` (loaded after Regolith's default partials)
+
+Log out and back in, or reboot, after the first install so the login screen lists the Regolith session. The role runs before the apt role.
 
 ## Bootstrap
 

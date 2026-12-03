@@ -2,8 +2,8 @@
 # Custom setup #
 ################
 
-# Linked to ~/.config/regolith3/i3/config.d/90_custom
-# Regolith includes it after its default partials.
+# Regolith 3.5 loads ~/.config/regolith3/i3/config.d/90_custom after its
+# default partials. The Sway session does not read this directory.
 
 # Start apps upon startup
 

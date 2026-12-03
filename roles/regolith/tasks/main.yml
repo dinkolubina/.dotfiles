@@ -105,7 +105,7 @@
     dest: "{{ regolith_list }}"
     mode: "0644"
     content: |
-      deb [arch={{ regolith_apt_arch }} signed-by={{ regolith_keyring }}] {{ regolith_archive }} {{ ansible_distribution_release }} v{{ regolith_version }}
+      deb [arch={{ regolith_apt_arch }} signed-by={{ regolith_keyring }}] {{ regolith_archive }} {{ ansible_facts["distribution_release"] }} v{{ regolith_version }}
   become: yes
   become_user: root
   become_method: sudo
@@ -129,14 +129,46 @@
     path: "{{ dotfiles_user_home }}/.config/regolith3/i3/config.d"
     state: directory
 
+# Ansible will not turn an existing regular file into a symlink. Copy that
+# file aside first, then let the link task replace only that path.
+- name: Inspect the Regolith Xresources path
+  stat:
+    path: "{{ dotfiles_user_home }}/.config/regolith3/Xresources"
+    follow: false
+  register: regolith_xresources_path
+
+- name: Inspect the Regolith i3 partial path
+  stat:
+    path: "{{ dotfiles_user_home }}/.config/regolith3/i3/config.d/90_custom"
+    follow: false
+  register: regolith_i3_partial_path
+
+- name: Back up a regular file before a Regolith symlink replaces it
+  copy:
+    src: "{{ item.path }}"
+    dest: "{{ item.path }}.bak"
+    remote_src: true
+    mode: preserve
+    backup: true
+  loop:
+    - path: "{{ dotfiles_user_home }}/.config/regolith3/Xresources"
+      replace: "{{ regolith_xresources_path.stat.isreg | default(false) }}"
+    - path: "{{ dotfiles_user_home }}/.config/regolith3/i3/config.d/90_custom"
+      replace: "{{ regolith_i3_partial_path.stat.isreg | default(false) }}"
+  when: item.replace | bool
+  loop_control:
+    label: "{{ item.path }}"
+
 - name: Link custom Regolith Xresources
   file:
     src: "{{ dotfiles_home }}/roles/regolith/files/Xresources"
     dest: "{{ dotfiles_user_home }}/.config/regolith3/Xresources"
     state: link
+    force: "{{ regolith_xresources_path.stat.isreg | default(false) }}"
 
 - name: Link custom Regolith i3 partial
   file:
     src: "{{ dotfiles_home }}/roles/regolith/files/config"
     dest: "{{ dotfiles_user_home }}/.config/regolith3/i3/config.d/90_custom"
     state: link
+    force: "{{ regolith_i3_partial_path.stat.isreg | default(false) }}"

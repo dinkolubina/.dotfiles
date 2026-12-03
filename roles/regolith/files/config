@@ -8,15 +8,22 @@
 
 # Assign windows to workspaces by WM_CLASS class (the second field).
 # https://i3wm.org/docs/userguide.html#assign_workspace
+# Live classes: ptyxis, cursor, Spotify, firefox_firefox.
 # Spotify's class is Spotify. i3 documents that Spotify sets it after the
-# window is mapped, so this assign can miss it.
+# window is mapped, so assign misses it. for_window runs when the class appears.
 assign [class="^Spotify$"] "1: 1 Misc"
+for_window [class="^Spotify$"] move to workspace "1: 1 Misc"
 # Ptyxis on X11: GTK4 uses the binary name and ptyxis does not override it.
+# That class is set before map, so assign is enough.
 assign [class="^ptyxis$"] "3: 3 Terminal"
-# Ubuntu Firefox reports class firefox. The instance is Navigator.
-assign [class="^firefox$"] "4: 4 Browser"
-# Grok Build is the cursor package. Its desktop entry sets StartupWMClass=Cursor.
-assign [class="^Cursor$"] "5: 5 Code"
+# Ubuntu Firefox snap reports class firefox_firefox. The instance is Navigator.
+# GTK sets that class before map, so assign matches it.
+assign [class="^firefox_firefox$"] "4: 4 Browser"
+# Grok Build is the cursor package. The desktop entry sets StartupWMClass=Cursor,
+# but the live X11 class is cursor. Electron can change the class after map,
+# so assign alone can miss it.
+assign [class="^cursor$"] "5: 5 Code"
+for_window [class="^cursor$"] move to workspace "5: 5 Code"
 
 # Start apps upon startup
 

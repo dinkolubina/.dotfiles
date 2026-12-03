@@ -54,6 +54,10 @@ Regolith itself is installed manually (see the [install guide](https://regolith-
 - `roles/apt/files/Xresources` → `~/.config/regolith3/Xresources` (apply with `regolith-look refresh`)
 - `roles/apt/files/config` → `~/.config/regolith3/i3/config.d/90_custom` (loaded after Regolith's default partials)
 
+### Cursor
+
+pstack's per-role models are in `.cursor/rules/pstack-models.mdc`. The tools role links that file to `~/.cursor/rules/pstack-models.mdc`, so the rule applies in every project.
+
 ## Bootstrap
 
 First setup installation run the dot-bootstrap command.

@@ -41,6 +41,18 @@
     state: link
     force: yes
 
+- name: Create Cursor rules directory
+  file:
+    path: "{{ dotfiles_user_home }}/.cursor/rules"
+    state: directory
+
+- name: Link pstack model rule
+  file:
+    src: "{{ dotfiles_home }}/.cursor/rules/pstack-models.mdc"
+    dest: "{{ dotfiles_user_home }}/.cursor/rules/pstack-models.mdc"
+    state: link
+    force: yes
+
 - name: Download badwolf theme
   git:
     repo: https://github.com/sjl/badwolf.git

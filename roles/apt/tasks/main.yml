@@ -16,14 +16,23 @@
   become_method: sudo
   when: not ansible_check_mode
 
-- name: Remove apt packages
+# `apt remove` of a name Ubuntu has deleted (no longer in the cache) fails
+# the play. package_facts only lists packages dpkg knows about.
+- name: Read installed packages
+  package_facts:
+    manager: auto
+  when: not ansible_check_mode
+
+- name: Remove apt packages that are still installed
   apt:
-    name: "{{ remove_packages }}"
+    name: "{{ remove_packages | select('in', ansible_facts.packages | default({})) | list }}"
     state: absent
   become: yes
   become_user: root
   become_method: sudo
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - remove_packages | select('in', ansible_facts.packages | default({})) | list | length > 0
 
 - name: Create ~/.local/bin directory for bat
   file:
@@ -34,26 +43,6 @@
   file:
     src: "/usr/bin/batcat"
     dest: "{{ dotfiles_user_home }}/.local/bin/bat"
-    state: link
-
-# Regolith 3 reads user config from ~/.config/regolith3/.
-# Files in i3/config.d/ are included after Regolith's own defaults, so we add
-# a partial instead of copying and patching the whole i3 config.
-- name: Create Regolith config directories
-  file:
-    path: "{{ dotfiles_user_home }}/.config/regolith3/i3/config.d"
-    state: directory
-
-- name: Link custom Regolith Xresources
-  file:
-    src: "{{ dotfiles_home }}/roles/apt/files/Xresources"
-    dest: "{{ dotfiles_user_home }}/.config/regolith3/Xresources"
-    state: link
-
-- name: Link custom Regolith i3 partial
-  file:
-    src: "{{ dotfiles_home }}/roles/apt/files/config"
-    dest: "{{ dotfiles_user_home }}/.config/regolith3/i3/config.d/90_custom"
     state: link
 
 - name: Link fdfind to fd

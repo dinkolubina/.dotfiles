@@ -1,6 +1,10 @@
 - name: Set up local workstation
   hosts: local
   roles:
+    # Before apt, so a stale Regolith source cannot fail the upgrade.
+    - role: regolith
+      tags:
+        - regolith
     - role: git
       tags:
         - git

@@ -17,6 +17,8 @@ packages:
   - fd-find
   - bat
   - fzf
+  # fzf's ctrl-t preview calls `highlight`, then cat, then tree.
+  - highlight
   - fastfetch
   - tree
   - tmux
@@ -25,4 +27,7 @@ packages:
   - chromium-browser
 
 remove_packages:
+  # Deleted from Ubuntu 26.04 and replaced by gnome-shell-ubuntu-extensions.
+  # Removed only when this package is still installed. The metapackage is
+  # left installed: it also ships desktop icons, app indicators, and tiling.
   - gnome-shell-extension-ubuntu-dock

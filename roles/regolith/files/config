@@ -27,11 +27,10 @@ for_window [class="^cursor$"] move to workspace "5: 5 Code"
 
 # Start apps upon startup
 
-exec --no-startup-id i3-msg 'exec 1password' 
 exec --no-startup-id i3-msg 'exec spotify' 
 exec --no-startup-id i3-msg 'exec /usr/bin/firefox'
 exec --no-startup-id i3-msg 'exec /usr/bin/ptyxis' 
-exec --no-startup-id i3-msg 'exec code'
+exec --no-startup-id i3-msg 'exec cursor'
 
 # Workspaces are not pinned to RandR outputs. DP-1-1-1 and DP-1-1-8 are
 # DisplayPort MST port numbers and change when the dock re-enumerates.

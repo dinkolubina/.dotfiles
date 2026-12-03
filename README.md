@@ -36,6 +36,7 @@ from the command line.
   - [ fd-find ](https://github.com/sharkdp/fd)
   - [ bat ](https://github.com/sharkdp/bat)
   - [ fastfetch ](https://github.com/fastfetch-cli/fastfetch) - system info (`sys-info` alias)
+  - [ highlight ](http://www.andre-simon.de/doku/highlight/en/highlight.php) - syntax highlighting for the fzf preview
   - tree
   - tmux
 - npm

@@ -16,14 +16,23 @@
   become_method: sudo
   when: not ansible_check_mode
 
-- name: Remove apt packages
+# `apt remove` of a name Ubuntu has deleted (no longer in the cache) fails
+# the play. package_facts only lists packages dpkg knows about.
+- name: Read installed packages
+  package_facts:
+    manager: auto
+  when: not ansible_check_mode
+
+- name: Remove apt packages that are still installed
   apt:
-    name: "{{ remove_packages }}"
+    name: "{{ remove_packages | select('in', ansible_facts.packages | default({})) | list }}"
     state: absent
   become: yes
   become_user: root
   become_method: sudo
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - remove_packages | select('in', ansible_facts.packages | default({})) | list | length > 0
 
 - name: Create ~/.local/bin directory for bat
   file:

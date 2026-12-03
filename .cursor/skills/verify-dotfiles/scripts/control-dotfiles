@@ -1,0 +1,516 @@
+#!/usr/bin/env bash
+# Isolated check-mode driver for the workstation playbook.
+# Usage is in ../SKILL.md. This script never applies the playbook.
+set -euo pipefail
+
+# A caller-supplied Ansible home would send caches and check-mode files
+# outside the disposable directory. The drive script sets these itself.
+unset ANSIBLE_HOME ANSIBLE_LOCAL_TEMP ANSIBLE_STDOUT_CALLBACK ANSIBLE_CALLBACK_PLUGINS ANSIBLE_RETRY_FILES_ENABLED
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+REPO=$(cd "$SCRIPT_DIR/../../../.." && pwd)
+SKILL_DIR=$(cd "$SCRIPT_DIR/.." && pwd)
+ARTIFACTS="$SKILL_DIR/artifacts"
+CALLBACK_PLUGINS="$SKILL_DIR/callback_plugins"
+
+die() {
+  printf 'control-dotfiles: %s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<'EOF'
+usage:
+  control-dotfiles launch
+  control-dotfiles doctor [--run-id RUN_ID]
+  control-dotfiles drive FEATURE [--run-id RUN_ID]
+  control-dotfiles evidence-dir FEATURE [--run-id RUN_ID]
+  control-dotfiles cleanup [--run-id RUN_ID]
+
+features:
+  git-identity
+  zsh-shell
+  editor-tools
+  apt-regolith
+  workstation-dry-run
+EOF
+  exit 2
+}
+
+real_home() {
+  getent passwd "$(id -un)" | awk -F: '{print $6; exit}'
+}
+
+tmux_cmd() {
+  if [[ -f /exec-daemon/tmux.portal.conf ]]; then
+    tmux -f /exec-daemon/tmux.portal.conf "$@"
+  else
+    tmux "$@"
+  fi
+}
+
+# Doctor commands must not follow a HOME inherited from the caller.
+# The drive script sets HOME to the disposable directory itself.
+REAL_HOME=$(real_home)
+[[ -n "$REAL_HOME" && -d "$REAL_HOME" ]] || die "could not resolve the login home"
+export HOME="$REAL_HOME"
+
+scratch_ansible() {
+  local scratch status
+  scratch=$(mktemp -d /tmp/dotfiles-verify-galaxy.XXXXXX)
+  mkdir -p "$scratch/tmp"
+  set +e
+  ANSIBLE_HOME="$scratch" ANSIBLE_LOCAL_TEMP="$scratch/tmp" "$@"
+  status=$?
+  set -e
+  rm -rf -- "$scratch"
+  return "$status"
+}
+
+write_env() {
+  local dest=$1
+  {
+    printf 'RUN_ID=%q\n' "$RUN_ID"
+    printf 'VERIFY_HOME=%q\n' "$VERIFY_HOME"
+    printf 'SESSION=%q\n' "$SESSION"
+    printf 'REAL_HOME=%q\n' "$REAL_HOME"
+    printf 'REPO=%q\n' "$REPO"
+    printf 'ANSIBLE_PLAYBOOK=%q\n' "$ANSIBLE_PLAYBOOK"
+    printf 'PATH=%q\n' "$PATH"
+  } >"$dest"
+}
+
+load_run() {
+  local run_env
+  if [[ -n "${RUN_ID_ARG:-}" ]]; then
+    run_env="$ARTIFACTS/runs/${RUN_ID_ARG}/run.env"
+  else
+    run_env="$ARTIFACTS/current-run.env"
+  fi
+  [[ -f "$run_env" ]] || die "no run env at $run_env; launch first"
+  # shellcheck disable=SC1090
+  source "$run_env"
+  [[ -n "${RUN_ID:-}" && -n "${VERIFY_HOME:-}" && -n "${SESSION:-}" ]] || die "run env is incomplete: $run_env"
+  [[ "$VERIFY_HOME" == /tmp/dotfiles-verify-"$RUN_ID" ]] || die "refusing unexpected home $VERIFY_HOME"
+  [[ "$VERIFY_HOME" != "$REAL_HOME" && "$VERIFY_HOME" != / && "$VERIFY_HOME" != "$REAL_HOME/" ]] || die "refusing login home"
+  [[ "$SESSION" == dotfiles-verify-"$RUN_ID" ]] || die "refusing unexpected session $SESSION"
+}
+
+snapshot_label() {
+  local label=$1
+  local path=$2
+  local kind="absent" size="-" mtime="-" hash="-"
+  if [[ -e "$path" || -L "$path" ]]; then
+    if [[ -L "$path" ]]; then
+      kind="link"
+      hash=$(readlink "$path")
+    elif [[ -d "$path" ]]; then
+      kind="dir"
+    else
+      kind="file"
+    fi
+    if stat_out=$(stat -c '%s %Y' "$path" 2>/dev/null); then
+      size=${stat_out%% *}
+      mtime=${stat_out##* }
+    else
+      kind="unstatable"
+    fi
+    if [[ "$kind" == "file" && -r "$path" ]]; then
+      hash=$(sha256sum "$path" | awk '{print $1}')
+    fi
+  fi
+  printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$kind" "$size" "$mtime" "$hash"
+}
+
+write_baseline() {
+  local dest=$1
+  {
+    snapshot_label "home:.gitconfig" "$REAL_HOME/.gitconfig"
+    snapshot_label "home:.gitignore_global" "$REAL_HOME/.gitignore_global"
+    snapshot_label "home:.gitconfig.bak" "$REAL_HOME/.gitconfig.bak"
+    snapshot_label "home:.zshrc" "$REAL_HOME/.zshrc"
+    snapshot_label "home:.zshrc.bak" "$REAL_HOME/.zshrc.bak"
+    snapshot_label "home:.vimrc" "$REAL_HOME/.vimrc"
+    snapshot_label "home:.vimrc.bak" "$REAL_HOME/.vimrc.bak"
+    snapshot_label "home:.p10k.zsh" "$REAL_HOME/.p10k.zsh"
+    snapshot_label "home:.dotfiles" "$REAL_HOME/.dotfiles"
+    snapshot_label "home:.oh-my-zsh" "$REAL_HOME/.oh-my-zsh"
+    snapshot_label "home:.local/bin/bat" "$REAL_HOME/.local/bin/bat"
+    snapshot_label "home:.local/bin/fd" "$REAL_HOME/.local/bin/fd"
+    snapshot_label "home:.config/regolith3/Xresources" "$REAL_HOME/.config/regolith3/Xresources"
+    snapshot_label "home:.config/regolith3/i3/config.d/90_custom" "$REAL_HOME/.config/regolith3/i3/config.d/90_custom"
+    snapshot_label "home:.config/Code/User/settings.json" "$REAL_HOME/.config/Code/User/settings.json"
+    snapshot_label "home:.config/Code/User/keybindings.json" "$REAL_HOME/.config/Code/User/keybindings.json"
+    snapshot_label "home:opt/diff-so-fancy" "$REAL_HOME/opt/diff-so-fancy"
+    snapshot_label "home:opt/badwolf" "$REAL_HOME/opt/badwolf"
+    snapshot_label "home:.vim/colors/badwolf.vim" "$REAL_HOME/.vim/colors/badwolf.vim"
+    snapshot_label "log:/var/log/apt/history.log" /var/log/apt/history.log
+    snapshot_label "log:/var/log/apt/term.log" /var/log/apt/term.log
+    snapshot_label "log:/var/log/dpkg.log" /var/log/dpkg.log
+  } >"$dest"
+}
+
+require_toolchain() {
+  command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH"
+  [[ -x "$ANSIBLE_PLAYBOOK" ]] || die "ansible-playbook is not executable at $ANSIBLE_PLAYBOOK"
+  [[ -f "$REPO/dotfiles.yml" && -f "$REPO/hosts" && -f "$REPO/bin/dot-bootstrap" ]] || die "repo layout is incomplete: $REPO"
+  [[ -f "$CALLBACK_PLUGINS/verify_dotfiles.py" ]] || die "missing verify_dotfiles callback"
+  scratch_ansible ansible-galaxy collection list community.general >/dev/null 2>&1 || die "community.general is not installed"
+}
+
+doctor_body() {
+  load_run
+  require_toolchain
+  [[ -d "$VERIFY_HOME" ]] || die "verify home is missing: $VERIFY_HOME"
+  [[ -f "$VERIFY_HOME/.verify-run" ]] || die "verify home has no run marker"
+  [[ "$(cat "$VERIFY_HOME/.verify-run")" == "$RUN_ID" ]] || die "verify home marker does not match $RUN_ID"
+  [[ -L "$VERIFY_HOME/.dotfiles" ]] || die "expected a symlink at $VERIFY_HOME/.dotfiles"
+  [[ "$(readlink -f "$VERIFY_HOME/.dotfiles")" == "$(readlink -f "$REPO")" ]] || die "dotfiles symlink does not point at $REPO"
+  [[ ! -e "$VERIFY_HOME/.gitconfig" && ! -L "$VERIFY_HOME/.gitconfig" ]] || die "verify home already has .gitconfig"
+  [[ ! -e "$VERIFY_HOME/.gitignore_global" && ! -L "$VERIFY_HOME/.gitignore_global" ]] || die "verify home already has .gitignore_global"
+  [[ -f "$ARTIFACTS/runs/$RUN_ID/baseline.txt" ]] || die "baseline snapshot is missing"
+  local version batcat fdfind sudo_ws version_text
+  version_text=$(scratch_ansible "$ANSIBLE_PLAYBOOK" --version)
+  version=${version_text%%$'\n'*}
+  if [[ -x /usr/bin/batcat ]]; then batcat=present; else batcat=absent; fi
+  if [[ -x /usr/bin/fdfind ]]; then fdfind=present; else fdfind=absent; fi
+  if [[ -x /usr/bin/sudo.ws ]]; then sudo_ws=present; else sudo_ws=absent; fi
+  mkdir -p "$ARTIFACTS/runs/$RUN_ID"
+  {
+    printf 'doctor ok\n'
+    printf 'run_id=%s\n' "$RUN_ID"
+    printf 'ansible=%s\n' "$version"
+    printf 'verify_home=%s\n' "$VERIFY_HOME"
+    printf 'real_home=%s\n' "$REAL_HOME"
+    printf 'session=%s\n' "$SESSION"
+    printf 'repo=%s\n' "$REPO"
+    printf 'batcat=%s\n' "$batcat"
+    printf 'fdfind=%s\n' "$fdfind"
+    printf 'sudo_ws=%s\n' "$sudo_ws"
+  } | tee "$ARTIFACTS/runs/$RUN_ID/doctor.txt"
+}
+
+feature_mode() {
+  case "$1" in
+    git-identity) printf 'tag git\n' ;;
+    zsh-shell) printf 'tag zsh\n' ;;
+    editor-tools) printf 'tag tools\n' ;;
+    apt-regolith) printf 'tag apt\n' ;;
+    workstation-dry-run) printf 'dry-run\n' ;;
+    *) die "unknown feature: $1" ;;
+  esac
+}
+
+launch_cmd() {
+  [[ -z "${RUN_ID_ARG:-}" ]] || die "launch does not take --run-id"
+  REAL_HOME=$(real_home)
+  [[ -n "$REAL_HOME" && -d "$REAL_HOME" ]] || die "could not resolve the login home"
+  ANSIBLE_PLAYBOOK=$(command -v ansible-playbook || true)
+  [[ -n "$ANSIBLE_PLAYBOOK" ]] || die "ansible-playbook is not installed; refusing to apt-install it"
+  require_toolchain
+  RUN_ID=$(date -u +%Y%m%dT%H%M%SZ)-$$
+  VERIFY_HOME=/tmp/dotfiles-verify-$RUN_ID
+  SESSION=dotfiles-verify-$RUN_ID
+  [[ ! -e "$VERIFY_HOME" ]] || die "verify home already exists: $VERIFY_HOME"
+  mkdir -p "$VERIFY_HOME/.ansible/tmp" "$ARTIFACTS/runs/$RUN_ID"
+  ln -s "$REPO" "$VERIFY_HOME/.dotfiles"
+  printf '%s\n' "$RUN_ID" >"$VERIFY_HOME/.verify-run"
+  write_env "$ARTIFACTS/runs/$RUN_ID/run.env"
+  cp "$ARTIFACTS/runs/$RUN_ID/run.env" "$ARTIFACTS/current-run.env"
+  write_baseline "$ARTIFACTS/runs/$RUN_ID/baseline.txt"
+  printf 'ready\n'
+  printf 'run_id=%s\n' "$RUN_ID"
+  printf 'verify_home=%s\n' "$VERIFY_HOME"
+  printf 'session=%s\n' "$SESSION"
+}
+
+drive_cmd() {
+  local feature=$1
+  [[ -n "$feature" ]] || die "drive requires a feature"
+  local mode tag
+  read -r mode tag < <(feature_mode "$feature")
+  doctor_body >/dev/null
+  local evidence="$ARTIFACTS/$feature/$RUN_ID"
+  [[ ! -e "$evidence/stdout.txt" ]] || die "feature $feature was already driven for $RUN_ID"
+  mkdir -p "$evidence"
+  cp "$ARTIFACTS/runs/$RUN_ID/doctor.txt" "$evidence/doctor.txt"
+  cp "$ARTIFACTS/runs/$RUN_ID/baseline.txt" "$evidence/baseline.txt"
+  local playbook_cmd
+  if [[ "$mode" == "dry-run" ]]; then
+    playbook_cmd=$(printf '%q ' "$REPO/bin/dot-bootstrap" dry-run)
+  else
+    playbook_cmd=$(printf '%q ' "$ANSIBLE_PLAYBOOK" -i "$VERIFY_HOME/.dotfiles/hosts" "$VERIFY_HOME/.dotfiles/dotfiles.yml" --check --diff --tags "$tag")
+  fi
+  cat >"$evidence/command.txt" <<EOF
+HOME=$VERIFY_HOME
+ANSIBLE_HOME=$VERIFY_HOME/.ansible
+ANSIBLE_LOCAL_TEMP=$VERIFY_HOME/.ansible/tmp
+ANSIBLE_RETRY_FILES_ENABLED=false
+ANSIBLE_NOCOLOR=true
+ANSIBLE_STDOUT_CALLBACK=verify_dotfiles
+ANSIBLE_CALLBACK_PLUGINS=$CALLBACK_PLUGINS
+session=$SESSION
+$playbook_cmd
+EOF
+  cat >"$evidence/drive.sh" <<EOF
+#!/bin/bash
+set -u
+export HOME=$(printf '%q' "$VERIFY_HOME")
+export PATH=$(printf '%q' "$PATH")
+export ANSIBLE_HOME=$(printf '%q' "$VERIFY_HOME/.ansible")
+export ANSIBLE_LOCAL_TEMP=$(printf '%q' "$VERIFY_HOME/.ansible/tmp")
+export ANSIBLE_RETRY_FILES_ENABLED=false
+export ANSIBLE_NOCOLOR=true
+export ANSIBLE_STDOUT_CALLBACK=verify_dotfiles
+export ANSIBLE_CALLBACK_PLUGINS=$(printf '%q' "$CALLBACK_PLUGINS")
+cd "\$HOME"
+printf 'TMUX=%s\n' "\${TMUX-}" > $(printf '%q' "$evidence/tmux-session.txt")
+printf 'started\n' > $(printf '%q' "$evidence/started.txt")
+set +e
+if [[ $(printf '%q' "$mode") == dry-run ]]; then
+  $(printf '%q' "$REPO/bin/dot-bootstrap") dry-run > $(printf '%q' "$evidence/stdout.txt") 2> $(printf '%q' "$evidence/stderr.txt")
+else
+  $(printf '%q' "$ANSIBLE_PLAYBOOK") -i $(printf '%q' "$VERIFY_HOME/.dotfiles/hosts") $(printf '%q' "$VERIFY_HOME/.dotfiles/dotfiles.yml") --check --diff --tags $(printf '%q' "$tag") > $(printf '%q' "$evidence/stdout.txt") 2> $(printf '%q' "$evidence/stderr.txt")
+fi
+ec=\$?
+printf '%s\n' "\$ec" > $(printf '%q' "$evidence/exit_code")
+exit 0
+EOF
+  chmod +x "$evidence/drive.sh"
+  tmux_cmd new-session -d -s "$SESSION" -c "$VERIFY_HOME" "bash $(printf '%q' "$evidence/drive.sh")"
+  local waited=0
+  while [[ ! -f "$evidence/exit_code" ]]; do
+    if (( waited >= 180 )); then
+      tmux_cmd kill-session -t "$SESSION" >/dev/null 2>&1 || true
+      printf '124\n' >"$evidence/exit_code"
+      printf 'timed out waiting for %s\n' "$SESSION" >"$evidence/stderr.txt"
+      break
+    fi
+    sleep 0.5
+    waited=$((waited + 1))
+  done
+  write_baseline "$evidence/baseline.after.txt"
+  find "$VERIFY_HOME" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort >"$evidence/toplevel.txt"
+  if git -C "$REPO" diff --quiet && git -C "$REPO" diff --cached --quiet; then
+    printf 'clean\n' >"$evidence/repo-diff.txt"
+  else
+    git -C "$REPO" status --short >"$evidence/repo-diff.txt" || true
+  fi
+  if [[ -e "$REPO/dotfiles.retry" ]]; then
+    printf 'present\n' >"$evidence/retry-file.txt"
+  else
+    printf 'absent\n' >"$evidence/retry-file.txt"
+  fi
+  set +e
+  python3 - "$evidence" "$REPO/group_vars/local" "$VERIFY_HOME" "$REAL_HOME" "$feature" "$mode" <<'PY'
+import pathlib
+import sys
+
+evidence = pathlib.Path(sys.argv[1])
+group_vars = pathlib.Path(sys.argv[2])
+verify_home = sys.argv[3]
+real_home = sys.argv[4]
+feature = sys.argv[5]
+mode = sys.argv[6]
+failures = []
+notes = []
+
+def read(name):
+    path = evidence / name
+    if not path.exists():
+        failures.append("missing %s" % name)
+        return ""
+    return path.read_text(errors="replace")
+
+stdout = read("stdout.txt")
+stderr = read("stderr.txt")
+exit_text = read("exit_code").strip()
+try:
+    exit_code = int(exit_text)
+except ValueError:
+    exit_code = -1
+    failures.append("exit_code is not an integer: %r" % exit_text)
+
+tmux_line = read("tmux-session.txt").strip()
+if not tmux_line.startswith("TMUX=") or tmux_line == "TMUX=":
+    failures.append("drive did not run inside tmux (%s)" % tmux_line)
+else:
+    notes.append("tmux=inside")
+
+before = read("baseline.txt")
+after = read("baseline.after.txt")
+if before != after:
+    failures.append("login home or apt/dpkg logs changed during the drive")
+else:
+    notes.append("login_home_unchanged=yes")
+    notes.append("apt_logs_unchanged=yes")
+
+allowed = {".ansible", ".dotfiles", ".verify-run"}
+top = [line for line in read("toplevel.txt").splitlines() if line]
+extra = sorted(set(top) - allowed)
+if extra:
+    failures.append("verify home gained entries: %s" % ", ".join(extra))
+else:
+    notes.append("verify_home_writes=none")
+
+if read("repo-diff.txt").strip() not in ("", "clean"):
+    failures.append("playbook changed tracked files in the repo")
+else:
+    notes.append("repo_tracked_diff=clean")
+if read("retry-file.txt").strip() != "absent":
+    failures.append("dotfiles.retry was created in the repo")
+else:
+    notes.append("dotfiles_retry=absent")
+
+def task_section(title):
+    marker = "TASK [%s]" % title
+    start = stdout.find(marker)
+    if start < 0:
+        return None
+    nxt = stdout.find("\nTASK [", start + len(marker))
+    recap = stdout.find("\nPLAY RECAP", start + len(marker))
+    end_candidates = [pos for pos in (nxt, recap) if pos >= 0]
+    end = min(end_candidates) if end_candidates else len(stdout)
+    return stdout[start:end]
+
+def require_skip(title, condition):
+    section = task_section(title)
+    if section is None:
+        failures.append("missing task %s" % title)
+        return
+    if ("false_condition=%s" % condition) not in section:
+        failures.append("%s was not skipped for %s" % (title, condition))
+
+if exit_code != 0:
+    failures.append("playbook exit %s" % exit_code)
+
+if feature == "git-identity":
+    require_skip("git : Install git", "not ansible_check_mode")
+    link = task_section("git : Link global gitignore file")
+    if (
+        link is None
+        or "changed:" not in link
+        or verify_home not in link
+        or "gitignore_global.link" not in link
+        or "paths:" not in link
+    ):
+        failures.append("gitignore link was not predicted inside the verify home")
+    else:
+        notes.append("gitignore_link=predicted")
+    rendered = task_section("git : Make sure gitconfig is up to date")
+    values = {}
+    for raw in group_vars.read_text().splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line or ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        values[key.strip()] = value.strip().strip("\"'")
+    for key, needle in (
+        ("full_name", "name = %s" % values.get("full_name", "")),
+        ("git_email", "email = %s" % values.get("git_email", "")),
+        ("git_user", "user = %s" % values.get("git_user", "")),
+    ):
+        if not values.get(key):
+            failures.append("group_vars missing %s" % key)
+        elif rendered is None or needle not in rendered:
+            failures.append("rendered gitconfig missing %s" % needle)
+        else:
+            notes.append("rendered_%s=yes" % key)
+    backup = task_section("git : Back up gitconfig")
+    if backup is None or "false_condition=gitconfig_stat.stat.exists" not in backup:
+        failures.append("fresh-home gitconfig backup skip was not observed")
+    else:
+        notes.append("git_backup=not-exercised reason=no .gitconfig in the verify home")
+    notes.append("git_package_install=not-exercised reason=check mode skipped apt")
+    if "failed=0" not in stdout:
+        failures.append("play recap did not report failed=0")
+elif mode == "dry-run" and "Dry run started" not in stdout:
+    failures.append("dot-bootstrap did not announce the dry run")
+
+result = "pass" if not failures else "fail"
+lines = [
+    "feature=%s" % feature,
+    "result=%s" % result,
+    "playbook_exit=%s" % exit_code,
+    "verify_home=%s" % verify_home,
+    "real_home=%s" % real_home,
+]
+lines.extend(notes)
+for failure in failures:
+    lines.append("failure=%s" % failure)
+if stderr.strip():
+    lines.append("stderr_nonempty=yes")
+else:
+    lines.append("stderr_nonempty=no")
+(evidence / "observations.txt").write_text("\n".join(lines) + "\n")
+print("evidence_dir=%s" % evidence)
+print("exit_code=%s" % exit_code)
+print("result=%s" % result)
+sys.exit(0 if result == "pass" else 1)
+PY
+  local py_status=$?
+  set -e
+  return "$py_status"
+}
+
+cleanup_cmd() {
+  load_run
+  if tmux_cmd has-session -t "=$SESSION" >/dev/null 2>&1; then
+    tmux_cmd kill-session -t "$SESSION"
+  fi
+  if [[ -d "$VERIFY_HOME" ]]; then
+    [[ -f "$VERIFY_HOME/.verify-run" ]] || die "refusing to remove $VERIFY_HOME without a run marker"
+    [[ "$(cat "$VERIFY_HOME/.verify-run")" == "$RUN_ID" ]] || die "refusing to remove $VERIFY_HOME for a different run"
+    rm -rf -- "$VERIFY_HOME"
+  fi
+  if [[ -f "$ARTIFACTS/current-run.env" ]]; then
+    # shellcheck disable=SC1090
+    current_id=$(source "$ARTIFACTS/current-run.env" && printf '%s' "$RUN_ID")
+    if [[ "$current_id" == "$RUN_ID" ]]; then
+      rm -f -- "$ARTIFACTS/current-run.env"
+    fi
+  fi
+  printf 'cleaned\n'
+  printf 'run_id=%s\n' "$RUN_ID"
+  printf 'verify_home_removed=%s\n' "$VERIFY_HOME"
+}
+
+evidence_dir_cmd() {
+  local feature=$1
+  [[ -n "$feature" ]] || die "evidence-dir requires a feature"
+  feature_mode "$feature" >/dev/null
+  load_run
+  printf '%s\n' "$ARTIFACTS/$feature/$RUN_ID"
+}
+
+COMMAND=${1:-}
+[[ -n "$COMMAND" ]] || usage
+shift
+RUN_ID_ARG=""
+FEATURE=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --run-id)
+      [[ $# -ge 2 ]] || usage
+      RUN_ID_ARG=$2
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      ;;
+    *)
+      [[ -z "$FEATURE" ]] || usage
+      FEATURE=$1
+      shift
+      ;;
+  esac
+done
+
+case "$COMMAND" in
+  launch) launch_cmd ;;
+  doctor) doctor_body ;;
+  drive) drive_cmd "$FEATURE" ;;
+  cleanup) cleanup_cmd ;;
+  evidence-dir) evidence_dir_cmd "$FEATURE" ;;
+  *) usage ;;
+esac

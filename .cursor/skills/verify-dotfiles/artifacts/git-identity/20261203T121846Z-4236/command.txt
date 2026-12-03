@@ -1,0 +1,9 @@
+HOME=/tmp/dotfiles-verify-20261203T121846Z-4236
+ANSIBLE_HOME=/tmp/dotfiles-verify-20261203T121846Z-4236/.ansible
+ANSIBLE_LOCAL_TEMP=/tmp/dotfiles-verify-20261203T121846Z-4236/.ansible/tmp
+ANSIBLE_RETRY_FILES_ENABLED=false
+ANSIBLE_NOCOLOR=true
+ANSIBLE_STDOUT_CALLBACK=verify_dotfiles
+ANSIBLE_CALLBACK_PLUGINS=/agent/repos/.dotfiles/.cursor/skills/verify-dotfiles/callback_plugins
+session=dotfiles-verify-20261203T121846Z-4236
+/usr/bin/ansible-playbook -i /tmp/dotfiles-verify-20261203T121846Z-4236/.dotfiles/hosts /tmp/dotfiles-verify-20261203T121846Z-4236/.dotfiles/dotfiles.yml --check --diff --tags git 

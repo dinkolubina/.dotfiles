@@ -25,6 +25,8 @@ packages:
 
   # GUI
   - chromium-browser
+  # Night color for the Regolith i3 session. The i3 partial starts it.
+  - gammastep
 
 remove_packages:
   # Deleted from Ubuntu 26.04 and replaced by gnome-shell-ubuntu-extensions.

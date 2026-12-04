@@ -46,6 +46,7 @@ from the command line.
 
   # GUI
   - chromium-browser
+  - gammastep - night color on the X11 / i3 session (GNOME Night Light does not run there)
   - [ regolith ](https://regolith-desktop.com/) - Regolith is a modern desktop environment designed to let you work faster by reducing unnecessary clutter and ceremony. Built on top of Ubuntu, GNOME, and i3.
 
 ### Regolith
@@ -64,7 +65,7 @@ Supported Ubuntu releases: 22.04 (jammy), 24.04 (noble), 25.10 (questing), 26.04
 Config paths are unchanged in 3.5:
 
 - `roles/regolith/files/Xresources` → `~/.config/regolith3/Xresources` (apply with `regolith-look refresh`)
-- `roles/regolith/files/config` → `~/.config/regolith3/i3/config.d/90_custom` (loaded after Regolith's default partials)
+- `roles/regolith/files/config` → `~/.config/regolith3/i3/config.d/90_custom` (loaded after Regolith's default partials; starts `gammastep -l 59.33:18.07 -m randr` for Stockholm)
 
 Log out and back in, or reboot, after the first install so the login screen lists the Regolith session. The role runs before the apt role.
 

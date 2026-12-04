@@ -32,6 +32,9 @@ exec --no-startup-id i3-msg 'exec /usr/bin/firefox'
 exec --no-startup-id i3-msg 'exec /usr/bin/ptyxis' 
 exec --no-startup-id i3-msg 'exec cursor'
 
+# Stockholm (lat:lon). Change this if you are somewhere else.
+exec --no-startup-id gammastep -l 59.33:18.07 -m randr
+
 # Workspaces are not pinned to RandR outputs. DP-1-1-1 and DP-1-1-8 are
 # DisplayPort MST port numbers and change when the dock re-enumerates.
 # i3 can match an output name, primary, or nonprimary, not an EDID.

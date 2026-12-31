@@ -65,7 +65,7 @@ Supported Ubuntu releases: 22.04 (jammy), 24.04 (noble), 25.10 (questing), 26.04
 Config paths are unchanged in 3.5:
 
 - `roles/regolith/files/Xresources` → `~/.config/regolith3/Xresources` (apply with `regolith-look refresh`)
-- `roles/regolith/files/config` → `~/.config/regolith3/i3/config.d/90_custom` (loaded after Regolith's default partials; starts `gammastep -l 59.33:18.07 -m randr` for Stockholm)
+- `roles/regolith/files/config` → `~/.config/regolith3/i3/config.d/90_custom` (loaded after Regolith's default partials; starts `gammastep -l 59.33:18.07 -m randr -t 6500:4000` for Stockholm)
 
 Log out and back in, or reboot, after the first install so the login screen lists the Regolith session. The role runs before the apt role.
 
